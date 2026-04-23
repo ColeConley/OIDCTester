@@ -1,0 +1,1827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OAuth / OIDC Test Client</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #0a0c0f;
+    --surface:  #111318;
+    --border:   #1e222b;
+    --border2:  #2a3040;
+    --accent:   #00d4aa;
+    --accent2:  #0086ff;
+    --warn:     #ffaa00;
+    --danger:   #ff4458;
+    --success:  #00d4aa;
+    --muted:    #4a5568;
+    --text:     #cdd6e0;
+    --text2:    #8898a8;
+    --mono:     'JetBrains Mono', monospace;
+    --display:  'Syne', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    min-height: 100vh;
+    line-height: 1.6;
+  }
+
+  /* ─── SCANLINE OVERLAY ─── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ─── HEADER ─── */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo {
+    font-family: var(--display);
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    color: #fff;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .logo-badge {
+    background: var(--accent);
+    color: #000;
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 2px;
+    letter-spacing: 1px;
+  }
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+    display: inline-block;
+    margin-right: 4px;
+  }
+  .status-dot.active { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+  .callback-url {
+    font-size: 10px;
+    color: var(--muted);
+    background: var(--border);
+    padding: 3px 8px;
+    border-radius: 3px;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ─── LAYOUT ─── */
+  .app {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    height: calc(100vh - 56px);
+  }
+
+  /* ─── SIDEBAR ─── */
+  .sidebar {
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    background: var(--surface);
+  }
+  .sidebar-section {
+    border-bottom: 1px solid var(--border);
+    padding: 16px;
+  }
+  .section-label {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* ─── FORM ELEMENTS ─── */
+  label {
+    display: block;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text2);
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+    margin-top: 10px;
+  }
+  label:first-child { margin-top: 0; }
+
+  input, select, textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border2);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 7px 10px;
+    border-radius: 4px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(0,212,170,0.08);
+  }
+  select option { background: var(--surface); }
+  textarea { resize: vertical; min-height: 60px; }
+
+  .input-group {
+    display: flex;
+    gap: 6px;
+  }
+  .input-group input { flex: 1; }
+  .input-group button { flex-shrink: 0; }
+
+  /* ─── BUTTONS ─── */
+  .btn {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    padding: 7px 14px;
+    border-radius: 4px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+  }
+  .btn-primary:hover { background: #00f0c0; box-shadow: 0 0 12px rgba(0,212,170,0.3); }
+  .btn-secondary {
+    background: transparent;
+    color: var(--text2);
+    border: 1px solid var(--border2);
+  }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-danger {
+    background: transparent;
+    color: var(--danger);
+    border: 1px solid rgba(255,68,88,0.3);
+  }
+  .btn-danger:hover { background: rgba(255,68,88,0.1); }
+  .btn-warn {
+    background: var(--warn);
+    color: #000;
+  }
+  .btn-warn:hover { background: #ffbb20; }
+  .btn-sm { padding: 4px 10px; font-size: 10px; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .action-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+
+  /* ─── MAIN CONTENT ─── */
+  .main {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  /* ─── TABS ─── */
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    padding: 0 24px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  .tab {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    padding: 14px 16px;
+    cursor: pointer;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .tab-panel { display: none; padding: 24px; }
+  .tab-panel.active { display: block; }
+
+  /* ─── TOKEN / RESULT CARDS ─── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+  .card-header {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(255,255,255,0.02);
+  }
+  .card-title {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text2);
+  }
+  .card-actions { display: flex; gap: 6px; }
+  .card-body { padding: 16px; }
+
+  /* ─── CODE DISPLAY ─── */
+  .code-block {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px;
+    font-size: 11px;
+    line-height: 1.8;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: var(--text2);
+    max-height: 300px;
+    overflow-y: auto;
+  }
+  .code-block .key { color: #79b8ff; }
+  .code-block .string { color: #9ecbff; }
+  .code-block .number { color: #f8c555; }
+  .code-block .bool { color: var(--accent); }
+
+  /* ─── CLAIMS TABLE ─── */
+  .claims-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .claims-table th {
+    text-align: left;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .claims-table td {
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+    word-break: break-all;
+  }
+  .claims-table tr:last-child td { border-bottom: none; }
+  .claims-table .claim-key { color: #79b8ff; font-weight: 500; width: 160px; }
+  .claims-table .claim-val { color: var(--text); }
+
+  /* ─── ALERT / LOG ─── */
+  .alert {
+    padding: 10px 14px;
+    border-radius: 4px;
+    font-size: 12px;
+    margin-bottom: 12px;
+    border-left: 3px solid;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .alert-success { background: rgba(0,212,170,0.08); border-color: var(--success); color: var(--success); }
+  .alert-error   { background: rgba(255,68,88,0.08);  border-color: var(--danger);  color: var(--danger);  }
+  .alert-info    { background: rgba(0,134,255,0.08);  border-color: var(--accent2); color: var(--accent2); }
+  .alert-warn    { background: rgba(255,170,0,0.08);  border-color: var(--warn);    color: var(--warn);    }
+
+  .log-entry {
+    font-size: 11px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 10px;
+    color: var(--text2);
+    font-family: var(--mono);
+  }
+  .log-entry:last-child { border-bottom: none; }
+  .log-time { color: var(--muted); flex-shrink: 0; }
+  .log-method { color: var(--accent2); flex-shrink: 0; width: 60px; }
+  .log-success { color: var(--success); }
+  .log-error { color: var(--danger); }
+
+  /* ─── FLOW DIAGRAM ─── */
+  .flow-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    transition: all 0.2s;
+  }
+  .flow-step:last-child { border-bottom: none; }
+  .step-num {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--border);
+    border: 1px solid var(--border2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    flex-shrink: 0;
+    color: var(--muted);
+    transition: all 0.2s;
+  }
+  .step-num.done { background: var(--accent); color: #000; border-color: var(--accent); }
+  .step-num.active { background: var(--accent2); color: #fff; border-color: var(--accent2); animation: pulse 1s infinite; }
+  .step-num.error { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .step-content { flex: 1; }
+  .step-title { font-size: 12px; font-weight: 600; color: var(--text); }
+  .step-desc { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(0,134,255,0.4); }
+    50%       { box-shadow: 0 0 0 6px rgba(0,134,255,0); }
+  }
+
+  /* ─── MISC ─── */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .token-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+  .pill-access  { background: rgba(0,212,170,0.15); color: var(--accent); }
+  .pill-id      { background: rgba(0,134,255,0.15);  color: var(--accent2); }
+  .pill-refresh { background: rgba(255,170,0,0.15);  color: var(--warn); }
+
+  .empty-state {
+    text-align: center;
+    padding: 48px 24px;
+    color: var(--muted);
+  }
+  .empty-state .icon { font-size: 36px; margin-bottom: 12px; opacity: 0.5; }
+  .empty-state p { font-size: 12px; }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+  .copy-btn { cursor: pointer; background: none; border: none; color: var(--muted); font-size: 11px; font-family: var(--mono); padding: 2px 6px; border-radius: 3px; }
+  .copy-btn:hover { color: var(--accent); background: rgba(0,212,170,0.08); }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .badge-green { background: rgba(0,212,170,0.15); color: var(--accent); }
+  .badge-blue  { background: rgba(0,134,255,0.15);  color: var(--accent2); }
+  .badge-red   { background: rgba(255,68,88,0.15);  color: var(--danger); }
+
+  .flex-between { display: flex; align-items: center; justify-content: space-between; }
+  .gap-8 { gap: 8px; }
+  .mt8 { margin-top: 8px; }
+  .mt12 { margin-top: 12px; }
+
+  .help-text { font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+  /* collapsible */
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::before { content: '▶ '; font-size: 8px; color: var(--muted); }
+  details[open] summary::before { content: '▼ '; }
+
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: auto; }
+    .sidebar { border-right: none; border-bottom: 1px solid var(--border); max-height: 50vh; }
+    header .callback-url { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <span>⬡ OIDC</span>
+    <span style="color:var(--muted); font-weight:300">/ OAUTH</span>
+    <span class="logo-badge">TEST CLIENT</span>
+  </div>
+  <div class="status-bar">
+    <span><span class="status-dot" id="connDot"></span><span id="connStatus">NOT CONNECTED</span></span>
+    <span class="callback-url" title="Your redirect URI">⇢ <span id="currentUrl"></span></span>
+  </div>
+</header>
+
+<div class="app">
+  <!-- ═══════════════════ SIDEBAR ═══════════════════ -->
+  <aside class="sidebar">
+
+    <!-- Provider -->
+    <div class="sidebar-section">
+      <div class="section-label">Provider / IdP</div>
+      <label>Preset</label>
+      <select id="presetSelect" onchange="applyPreset()">
+        <option value="">— Custom —</option>
+        <option value="forgerock">ForgeRock / PingAM</option>
+        <option value="keycloak">Keycloak</option>
+        <option value="okta">Okta</option>
+        <option value="azure">Microsoft Entra ID</option>
+        <option value="google">Google</option>
+        <option value="auth0">Auth0</option>
+        <option value="pingfederate">PingFederate</option>
+      </select>
+
+      <label>Issuer / Base URL</label>
+      <input type="url" id="issuer" placeholder="https://am.example.com/openam/oauth2/realms/root/realms/alpha" />
+      <div class="help-text">For ForgeRock: include realm path</div>
+
+      <div class="action-row">
+        <button class="btn btn-secondary btn-sm" onclick="discoverOIDC()">⟳ OIDC Discovery</button>
+        <button class="btn btn-secondary btn-sm" onclick="clearDiscovery()">✕ Clear</button>
+      </div>
+    </div>
+
+    <!-- Endpoints -->
+    <div class="sidebar-section">
+      <div class="section-label">Endpoints</div>
+      <label>Authorization URL</label>
+      <input type="url" id="authEndpoint" placeholder="https://..." />
+      <label>Token URL</label>
+      <input type="url" id="tokenEndpoint" placeholder="https://..." />
+      <label>UserInfo URL</label>
+      <input type="url" id="userinfoEndpoint" placeholder="https://..." />
+      <label>End Session URL</label>
+      <input type="url" id="endSessionEndpoint" placeholder="https://..." />
+    </div>
+
+    <!-- Client -->
+    <div class="sidebar-section">
+      <div class="section-label">Client Credentials</div>
+      <label>Client ID</label>
+      <input type="text" id="clientId" placeholder="my-test-client" />
+      <label>Client Secret <span style="color:var(--muted)">(public clients leave blank)</span></label>
+      <input type="password" id="clientSecret" placeholder="optional for PKCE / public clients" />
+      <label>Redirect URI</label>
+      <div class="input-group">
+        <input type="url" id="redirectUri" placeholder="(auto-filled)" />
+        <button class="btn btn-secondary btn-sm" onclick="setRedirectUri()">⤴ This Page</button>
+      </div>
+      <div class="help-text">Set this as the callback URL in your ForgeRock client</div>
+    </div>
+
+    <!-- Flow Config -->
+    <div class="sidebar-section">
+      <div class="section-label">Flow Configuration</div>
+      <label>Grant Type / Flow</label>
+      <select id="grantType" onchange="updateFlowUI()">
+        <option value="code_pkce">Authorization Code + PKCE ✦ Recommended</option>
+        <option value="code">Authorization Code (secret)</option>
+        <option value="implicit">Implicit (legacy)</option>
+        <option value="client_credentials">Client Credentials</option>
+        <option value="password">Resource Owner Password</option>
+      </select>
+
+      <label>Scope</label>
+      <input type="text" id="scope" value="openid profile email" />
+
+      <label>Response Type</label>
+      <input type="text" id="responseType" value="code" readonly />
+
+      <div id="pkceOptions">
+        <label>Code Challenge Method</label>
+        <select id="pkceMethod">
+          <option value="S256">S256 (SHA-256) ✦ Recommended</option>
+          <option value="plain">plain</option>
+        </select>
+      </div>
+
+      <div id="passwordOptions" style="display:none">
+        <label>Username</label>
+        <input type="text" id="ropcUsername" placeholder="demo" />
+        <label>Password</label>
+        <input type="password" id="ropcPassword" placeholder="••••••••" />
+      </div>
+
+      <label>Extra Auth Params <span style="color:var(--muted)">(key=value, one per line)</span></label>
+      <textarea id="extraParams" rows="3" placeholder="acr_values=secure&#10;ui_locales=en&#10;login_hint=user@example.com"></textarea>
+
+      <label>State</label>
+      <div class="input-group">
+        <input type="text" id="stateParam" />
+        <button class="btn btn-secondary btn-sm" onclick="genRandom('stateParam')">⟳</button>
+      </div>
+      <label>Nonce</label>
+      <div class="input-group">
+        <input type="text" id="nonceParam" />
+        <button class="btn btn-secondary btn-sm" onclick="genRandom('nonceParam')">⟳</button>
+      </div>
+
+      <div class="action-row">
+        <button class="btn btn-primary" onclick="startFlow()" id="startBtn">▶ START FLOW</button>
+        <button class="btn btn-danger btn-sm" onclick="clearAll()">✕ RESET</button>
+      </div>
+    </div>
+
+    <!-- Token Operations -->
+    <div class="sidebar-section">
+      <div class="section-label">Token Operations</div>
+      <div class="action-row">
+        <button class="btn btn-secondary btn-sm" onclick="callUserInfo()">👤 UserInfo</button>
+        <button class="btn btn-secondary btn-sm" onclick="introspectToken()">🔍 Introspect</button>
+        <button class="btn btn-secondary btn-sm" onclick="refreshToken()">⟳ Refresh</button>
+        <button class="btn btn-warn btn-sm" onclick="revokeToken()">⊘ Revoke</button>
+        <button class="btn btn-danger btn-sm" onclick="endSession()">⏏ Logout</button>
+      </div>
+      <label>Introspection URL</label>
+      <input type="url" id="introspectionEndpoint" placeholder="https://...oauth2/introspect" />
+      <label>Revocation URL</label>
+      <input type="url" id="revocationEndpoint" placeholder="https://...oauth2/token/revoke" />
+    </div>
+
+    <!-- Settings -->
+    <div class="sidebar-section">
+      <div class="section-label">Storage &amp; Settings</div>
+      <div class="action-row">
+        <button class="btn btn-secondary btn-sm" onclick="saveConfig()">💾 Save Config</button>
+        <button class="btn btn-secondary btn-sm" onclick="loadConfig()">📂 Load Config</button>
+        <button class="btn btn-danger btn-sm" onclick="clearStorage()">🗑 Clear All</button>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ═══════════════════ MAIN ═══════════════════ -->
+  <main class="main">
+    <div class="tabs">
+      <div class="tab active" onclick="showTab('flow')">FLOW</div>
+      <div class="tab" onclick="showTab('tokens')">TOKENS</div>
+      <div class="tab" onclick="showTab('claims')">CLAIMS</div>
+      <div class="tab" onclick="showTab('request')">REQUEST</div>
+      <div class="tab" onclick="showTab('raw')">RAW RESPONSE</div>
+      <div class="tab" onclick="showTab('log')">LOG</div>
+      <div class="tab" onclick="showTab('tools')">TOOLS</div>
+    </div>
+
+    <!-- FLOW TAB -->
+    <div class="tab-panel active" id="tab-flow">
+      <div id="flowAlert"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">OAuth / OIDC Flow Progress</span>
+          <span id="flowBadge" class="badge badge-blue">IDLE</span>
+        </div>
+        <div class="card-body">
+          <div class="flow-step">
+            <div class="step-num" id="step1">1</div>
+            <div class="step-content">
+              <div class="step-title">Configure Client</div>
+              <div class="step-desc">Set client ID, endpoints, and flow parameters in the sidebar</div>
+            </div>
+          </div>
+          <div class="flow-step">
+            <div class="step-num" id="step2">2</div>
+            <div class="step-content">
+              <div class="step-title">Authorization Request</div>
+              <div class="step-desc" id="step2desc">User is redirected to IdP authorization endpoint</div>
+            </div>
+          </div>
+          <div class="flow-step">
+            <div class="step-num" id="step3">3</div>
+            <div class="step-content">
+              <div class="step-title">Callback / Redirect</div>
+              <div class="step-desc" id="step3desc">IdP returns authorization code to this page</div>
+            </div>
+          </div>
+          <div class="flow-step">
+            <div class="step-num" id="step4">4</div>
+            <div class="step-content">
+              <div class="step-title">Token Exchange</div>
+              <div class="step-desc" id="step4desc">Exchange code for access token, ID token, refresh token</div>
+            </div>
+          </div>
+          <div class="flow-step">
+            <div class="step-num" id="step5">5</div>
+            <div class="step-content">
+              <div class="step-title">Token Validation &amp; UserInfo</div>
+              <div class="step-desc" id="step5desc">Validate JWT, decode claims, fetch userinfo</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="callbackDetails" style="display:none">
+        <div class="card">
+          <div class="card-header"><span class="card-title">Callback Parameters</span></div>
+          <div class="card-body">
+            <div class="code-block" id="callbackParamsDisplay"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOKENS TAB -->
+    <div class="tab-panel" id="tab-tokens">
+      <div id="tokenAlert"></div>
+
+      <div id="accessTokenCard" style="display:none" class="card">
+        <div class="card-header">
+          <span class="card-title">Access Token <span class="token-pill pill-access">AT</span></span>
+          <div class="card-actions">
+            <button class="copy-btn btn-sm" onclick="copyToClip('accessTokenRaw')">⎘ Copy</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="code-block" id="accessTokenRaw" style="word-break:break-all"></div>
+          <div id="accessTokenDecoded" class="mt8"></div>
+        </div>
+      </div>
+
+      <div id="idTokenCard" style="display:none" class="card">
+        <div class="card-header">
+          <span class="card-title">ID Token <span class="token-pill pill-id">IDT</span></span>
+          <div class="card-actions">
+            <button class="copy-btn btn-sm" onclick="copyToClip('idTokenRaw')">⎘ Copy</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="code-block" id="idTokenRaw" style="word-break:break-all"></div>
+          <div id="idTokenDecoded" class="mt8"></div>
+        </div>
+      </div>
+
+      <div id="refreshTokenCard" style="display:none" class="card">
+        <div class="card-header">
+          <span class="card-title">Refresh Token <span class="token-pill pill-refresh">RT</span></span>
+          <div class="card-actions">
+            <button class="copy-btn btn-sm" onclick="copyToClip('refreshTokenRaw')">⎘ Copy</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="code-block" id="refreshTokenRaw" style="word-break:break-all"></div>
+        </div>
+      </div>
+
+      <div id="noTokens" class="empty-state">
+        <div class="icon">🔐</div>
+        <p>No tokens yet. Start an OAuth flow to obtain tokens.</p>
+      </div>
+    </div>
+
+    <!-- CLAIMS TAB -->
+    <div class="tab-panel" id="tab-claims">
+      <div id="userInfoCard" style="display:none" class="card">
+        <div class="card-header"><span class="card-title">UserInfo Response</span></div>
+        <div class="card-body">
+          <table class="claims-table" id="userInfoTable"></table>
+        </div>
+      </div>
+      <div id="idTokenClaimsCard" style="display:none" class="card">
+        <div class="card-header"><span class="card-title">ID Token Claims</span></div>
+        <div class="card-body">
+          <table class="claims-table" id="idTokenClaimsTable"></table>
+        </div>
+      </div>
+      <div id="atClaimsCard" style="display:none" class="card">
+        <div class="card-header"><span class="card-title">Access Token Claims (JWT)</span></div>
+        <div class="card-body">
+          <table class="claims-table" id="atClaimsTable"></table>
+        </div>
+      </div>
+      <div id="noClaims" class="empty-state">
+        <div class="icon">📋</div>
+        <p>No claims yet. Complete a flow and fetch UserInfo.</p>
+      </div>
+    </div>
+
+    <!-- REQUEST TAB -->
+    <div class="tab-panel" id="tab-request">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Authorization Request URL</span></div>
+        <div class="card-body">
+          <div class="code-block" id="authRequestDisplay" style="color:var(--accent2)">— not built yet —</div>
+          <div class="action-row mt8">
+            <button class="btn btn-secondary btn-sm" onclick="buildAndShowAuthUrl()">⟳ Build URL</button>
+            <button class="copy-btn" onclick="copyToClip('authRequestDisplay')">⎘ Copy URL</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">Token Request (curl equivalent)</span></div>
+        <div class="card-body">
+          <div class="code-block" id="tokenRequestDisplay">— complete step 2 first —</div>
+        </div>
+      </div>
+      <div id="pkceInfoCard" class="card">
+        <div class="card-header"><span class="card-title">PKCE Details</span></div>
+        <div class="card-body">
+          <table class="claims-table" id="pkceTable"></table>
+        </div>
+      </div>
+    </div>
+
+    <!-- RAW RESPONSE TAB -->
+    <div class="tab-panel" id="tab-raw">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Token Response (raw JSON)</span>
+          <button class="copy-btn" onclick="copyToClip('rawTokenResponse')">⎘ Copy</button>
+        </div>
+        <div class="card-body">
+          <div class="code-block" id="rawTokenResponse">— no token response yet —</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">UserInfo / Introspection Response</span>
+          <button class="copy-btn" onclick="copyToClip('rawUserInfoResponse')">⎘ Copy</button>
+        </div>
+        <div class="card-body">
+          <div class="code-block" id="rawUserInfoResponse">— not fetched yet —</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LOG TAB -->
+    <div class="tab-panel" id="tab-log">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Event Log</span>
+          <button class="btn btn-danger btn-sm" onclick="clearLog()">✕ Clear</button>
+        </div>
+        <div class="card-body" style="padding:0">
+          <div id="logContainer" style="padding:8px 16px; max-height:600px; overflow-y:auto;">
+            <div class="empty-state" id="logEmpty"><div class="icon">📜</div><p>No events yet.</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOOLS TAB -->
+    <div class="tab-panel" id="tab-tools">
+      <div class="grid2">
+        <div class="card">
+          <div class="card-header"><span class="card-title">JWT Decoder</span></div>
+          <div class="card-body">
+            <label>Paste JWT</label>
+            <textarea id="jwtInput" rows="4" placeholder="eyJ..."></textarea>
+            <div class="action-row"><button class="btn btn-secondary btn-sm" onclick="decodeJwtTool()">Decode</button></div>
+            <div class="code-block mt8" id="jwtDecoded" style="display:none"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Base64 URL Encode / Decode</span></div>
+          <div class="card-body">
+            <label>Input</label>
+            <textarea id="b64Input" rows="4" placeholder="text or base64url..."></textarea>
+            <div class="action-row">
+              <button class="btn btn-secondary btn-sm" onclick="b64Encode()">Encode →</button>
+              <button class="btn btn-secondary btn-sm" onclick="b64Decode()">← Decode</button>
+            </div>
+            <div class="code-block mt8" id="b64Output"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">PKCE Generator</span></div>
+          <div class="card-body">
+            <div class="action-row"><button class="btn btn-secondary btn-sm" onclick="generatePKCE()">⟳ Generate New Pair</button></div>
+            <div class="mt8">
+              <label>Code Verifier</label>
+              <div class="code-block" id="pkceVerifier" style="word-break:break-all"></div>
+              <label style="margin-top:8px">Code Challenge (S256)</label>
+              <div class="code-block" id="pkceChallenge" style="word-break:break-all"></div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><span class="card-title">Token Expiry Checker</span></div>
+          <div class="card-body">
+            <label>Paste JWT (checks exp claim)</label>
+            <textarea id="expInput" rows="3" placeholder="eyJ..."></textarea>
+            <div class="action-row"><button class="btn btn-secondary btn-sm" onclick="checkExpiry()">Check Expiry</button></div>
+            <div class="code-block mt8" id="expOutput"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">ForgeRock / PingAM Quick Reference</span></div>
+        <div class="card-body" style="font-size:11px; color:var(--text2); line-height:2">
+          <table class="claims-table">
+            <tr><th>Endpoint</th><th>Path Template</th></tr>
+            <tr><td class="claim-key">Authorization</td><td class="claim-val">/openam/oauth2/realms/root/realms/{realm}/authorize</td></tr>
+            <tr><td class="claim-key">Token</td><td class="claim-val">/openam/oauth2/realms/root/realms/{realm}/access_token</td></tr>
+            <tr><td class="claim-key">UserInfo</td><td class="claim-val">/openam/oauth2/realms/root/realms/{realm}/userinfo</td></tr>
+            <tr><td class="claim-key">OIDC Discovery</td><td class="claim-val">/openam/oauth2/realms/root/realms/{realm}/.well-known/openid-configuration</td></tr>
+            <tr><td class="claim-key">Introspection</td><td class="claim-val">/openam/oauth2/realms/root/realms/{realm}/introspect</td></tr>
+            <tr><td class="claim-key">Revocation</td><td class="claim-val">/openam/oauth2/realms/root/realms/{realm}/token/revoke</td></tr>
+            <tr><td class="claim-key">End Session</td><td class="claim-val">/openam/oauth2/realms/root/realms/{realm}/connect/endSession</td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════
+let state = {
+  codeVerifier: null,
+  codeChallenge: null,
+  stateParam: null,
+  nonceParam: null,
+  tokens: {},
+  discoveryDoc: null,
+};
+
+// ═══════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════
+window.onload = async () => {
+  setRedirectUri();
+  genRandom('stateParam');
+  genRandom('nonceParam');
+  updateFlowUI();
+  loadConfigFromStorage();
+  document.getElementById('currentUrl').textContent = window.location.href.split('?')[0];
+
+  // Check if we're returning from an auth redirect
+  const params = new URLSearchParams(window.location.search);
+  const hashParams = new URLSearchParams(window.location.hash.substring(1));
+
+  if (params.get('code')) {
+    await handleAuthCode(params);
+  } else if (params.get('error') || hashParams.get('error')) {
+    handleAuthError(params.get('error') ? params : hashParams);
+  } else if (hashParams.get('access_token')) {
+    handleImplicitResponse(hashParams);
+  }
+};
+
+// ═══════════════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════════════
+function showTab(name) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ═══════════════════════════════════════════════════
+// PRESETS
+// ═══════════════════════════════════════════════════
+const PRESETS = {
+  forgerock: {
+    hint: 'https://am.example.com/openam/oauth2/realms/root/realms/alpha',
+    auth: '/authorize',
+    token: '/access_token',
+    userinfo: '/userinfo',
+    endsession: '/connect/endSession',
+    introspect: '/introspect',
+    revoke: '/token/revoke',
+    discovery: '/.well-known/openid-configuration',
+  },
+  keycloak: {
+    hint: 'https://keycloak.example.com/realms/myrealm',
+    auth: '/protocol/openid-connect/auth',
+    token: '/protocol/openid-connect/token',
+    userinfo: '/protocol/openid-connect/userinfo',
+    endsession: '/protocol/openid-connect/logout',
+    introspect: '/protocol/openid-connect/token/introspect',
+    revoke: '/protocol/openid-connect/revoke',
+  },
+  okta: {
+    hint: 'https://dev-xxxxx.okta.com/oauth2/default',
+    auth: '/v1/authorize',
+    token: '/v1/token',
+    userinfo: '/v1/userinfo',
+    endsession: '/v1/logout',
+    introspect: '/v1/introspect',
+    revoke: '/v1/revoke',
+  },
+  azure: {
+    hint: 'https://login.microsoftonline.com/{tenantId}/v2.0',
+    auth: '/oauth2/v2.0/authorize',
+    token: '/oauth2/v2.0/token',
+    userinfo: 'https://graph.microsoft.com/oidc/userinfo',
+    endsession: '/oauth2/v2.0/logout',
+    introspect: '',
+    revoke: '',
+  },
+  google: {
+    hint: 'https://accounts.google.com',
+    auth: 'https://accounts.google.com/o/oauth2/v2/auth',
+    token: 'https://oauth2.googleapis.com/token',
+    userinfo: 'https://openidconnect.googleapis.com/v1/userinfo',
+    endsession: '',
+    introspect: 'https://oauth2.googleapis.com/tokeninfo',
+    revoke: 'https://oauth2.googleapis.com/revoke',
+  },
+  auth0: {
+    hint: 'https://YOUR_DOMAIN.auth0.com',
+    auth: '/authorize',
+    token: '/oauth/token',
+    userinfo: '/userinfo',
+    endsession: '/v2/logout',
+    introspect: '',
+    revoke: '/oauth/revoke',
+  },
+  pingfederate: {
+    hint: 'https://pingfed.example.com',
+    auth: '/as/authorization.oauth2',
+    token: '/as/token.oauth2',
+    userinfo: '/idp/userinfo.openid',
+    endsession: '/idp/startSLO.ping',
+    introspect: '/as/introspect.oauth2',
+    revoke: '/as/revoke_token.oauth2',
+  },
+};
+
+function applyPreset() {
+  const preset = document.getElementById('presetSelect').value;
+  if (!preset || !PRESETS[preset]) return;
+  const p = PRESETS[preset];
+  const issuer = document.getElementById('issuer');
+  if (!issuer.value) issuer.placeholder = p.hint;
+
+  const base = issuer.value || '';
+
+  const setEndpoint = (id, path) => {
+    if (path && path.startsWith('http')) {
+      document.getElementById(id).value = path;
+    } else if (path && base) {
+      document.getElementById(id).value = base + path;
+    } else if (path) {
+      document.getElementById(id).placeholder = '(issuer)' + path;
+    }
+  };
+
+  setEndpoint('authEndpoint', p.auth);
+  setEndpoint('tokenEndpoint', p.token);
+  setEndpoint('userinfoEndpoint', p.userinfo);
+  setEndpoint('endSessionEndpoint', p.endsession);
+  setEndpoint('introspectionEndpoint', p.introspect);
+  setEndpoint('revocationEndpoint', p.revoke);
+  addLog('PRESET', `Applied ${preset} preset`, 'info');
+}
+
+// ═══════════════════════════════════════════════════
+// OIDC DISCOVERY
+// ═══════════════════════════════════════════════════
+async function discoverOIDC() {
+  const issuer = document.getElementById('issuer').value.trim();
+  if (!issuer) { alert('Enter an Issuer URL first'); return; }
+
+  const discoveryUrl = issuer.replace(/\/$/, '') + '/.well-known/openid-configuration';
+  addLog('GET', discoveryUrl, 'info');
+
+  try {
+    const res = await fetch(discoveryUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const doc = await res.json();
+    state.discoveryDoc = doc;
+
+    if (doc.authorization_endpoint) document.getElementById('authEndpoint').value = doc.authorization_endpoint;
+    if (doc.token_endpoint)         document.getElementById('tokenEndpoint').value = doc.token_endpoint;
+    if (doc.userinfo_endpoint)      document.getElementById('userinfoEndpoint').value = doc.userinfo_endpoint;
+    if (doc.end_session_endpoint)   document.getElementById('endSessionEndpoint').value = doc.end_session_endpoint;
+    if (doc.introspection_endpoint) document.getElementById('introspectionEndpoint').value = doc.introspection_endpoint;
+    if (doc.revocation_endpoint)    document.getElementById('revocationEndpoint').value = doc.revocation_endpoint;
+
+    setAlert('flowAlert', `✓ OIDC Discovery successful — endpoints populated from ${discoveryUrl}`, 'success');
+    addLog('DISCOVERY', 'Endpoints populated from .well-known', 'success');
+  } catch (e) {
+    setAlert('flowAlert', `✗ Discovery failed: ${e.message} — Try setting endpoints manually or check CORS`, 'error');
+    addLog('DISCOVERY', `Failed: ${e.message}`, 'error');
+  }
+}
+
+function clearDiscovery() {
+  ['authEndpoint','tokenEndpoint','userinfoEndpoint','endSessionEndpoint','introspectionEndpoint','revocationEndpoint'].forEach(id => document.getElementById(id).value = '');
+  state.discoveryDoc = null;
+}
+
+// ═══════════════════════════════════════════════════
+// PKCE
+// ═══════════════════════════════════════════════════
+function generateRandomBytes(len) {
+  const arr = new Uint8Array(len);
+  crypto.getRandomValues(arr);
+  return arr;
+}
+
+function base64urlEncode(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let str = '';
+  bytes.forEach(b => str += String.fromCharCode(b));
+  return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+}
+
+async function createCodeChallenge(verifier, method) {
+  if (method === 'plain') return verifier;
+  const encoder = new TextEncoder();
+  const data = encoder.encode(verifier);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return base64urlEncode(digest);
+}
+
+async function generatePKCEPair() {
+  const verifier = base64urlEncode(generateRandomBytes(32));
+  const challenge = await createCodeChallenge(verifier, document.getElementById('pkceMethod').value);
+  return { verifier, challenge };
+}
+
+async function generatePKCE() {
+  const pair = await generatePKCEPair();
+  document.getElementById('pkceVerifier').textContent = pair.verifier;
+  document.getElementById('pkceChallenge').textContent = pair.challenge;
+}
+
+function genRandom(fieldId) {
+  const bytes = generateRandomBytes(16);
+  document.getElementById(fieldId).value = base64urlEncode(bytes);
+}
+
+// ═══════════════════════════════════════════════════
+// FLOW UI
+// ═══════════════════════════════════════════════════
+function updateFlowUI() {
+  const grant = document.getElementById('grantType').value;
+  document.getElementById('pkceOptions').style.display = grant === 'code_pkce' ? 'block' : 'none';
+  document.getElementById('passwordOptions').style.display = grant === 'password' ? 'block' : 'none';
+
+  const rtMap = { code_pkce: 'code', code: 'code', implicit: 'token id_token', client_credentials: 'N/A', password: 'N/A' };
+  document.getElementById('responseType').value = rtMap[grant] || 'code';
+}
+
+function setRedirectUri() {
+  const base = window.location.href.split('?')[0].split('#')[0];
+  document.getElementById('redirectUri').value = base;
+}
+
+// ═══════════════════════════════════════════════════
+// BUILD AUTH URL
+// ═══════════════════════════════════════════════════
+async function buildAuthUrl() {
+  const grant = document.getElementById('grantType').value;
+  const authEndpoint = document.getElementById('authEndpoint').value.trim();
+  const clientId = document.getElementById('clientId').value.trim();
+  const redirectUri = document.getElementById('redirectUri').value.trim();
+  const scope = document.getElementById('scope').value.trim();
+  const stateVal = document.getElementById('stateParam').value.trim();
+  const nonceVal = document.getElementById('nonceParam').value.trim();
+
+  const params = new URLSearchParams();
+  params.set('client_id', clientId);
+  params.set('redirect_uri', redirectUri);
+  params.set('scope', scope);
+  params.set('state', stateVal);
+  if (nonceVal) params.set('nonce', nonceVal);
+
+  if (grant === 'code_pkce') {
+    params.set('response_type', 'code');
+    const pair = await generatePKCEPair();
+    state.codeVerifier = pair.verifier;
+    state.codeChallenge = pair.challenge;
+    state.stateParam = stateVal;
+    params.set('code_challenge', pair.challenge);
+    params.set('code_challenge_method', document.getElementById('pkceMethod').value);
+
+    // Show PKCE details in request tab
+    renderPKCETable(pair.verifier, pair.challenge);
+  } else if (grant === 'code') {
+    params.set('response_type', 'code');
+    state.stateParam = stateVal;
+  } else if (grant === 'implicit') {
+    params.set('response_type', 'token id_token');
+    state.stateParam = stateVal;
+  }
+
+  // Extra params
+  const extra = document.getElementById('extraParams').value.trim();
+  if (extra) {
+    extra.split('\n').forEach(line => {
+      const [k, ...v] = line.split('=');
+      if (k && v.length) params.set(k.trim(), v.join('=').trim());
+    });
+  }
+
+  return `${authEndpoint}?${params.toString()}`;
+}
+
+async function buildAndShowAuthUrl() {
+  try {
+    const url = await buildAuthUrl();
+    document.getElementById('authRequestDisplay').textContent = url;
+  } catch(e) {
+    document.getElementById('authRequestDisplay').textContent = 'Error: ' + e.message;
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// START FLOW
+// ═══════════════════════════════════════════════════
+async function startFlow() {
+  const grant = document.getElementById('grantType').value;
+  const clientId = document.getElementById('clientId').value.trim();
+  const authEndpoint = document.getElementById('authEndpoint').value.trim();
+  const tokenEndpoint = document.getElementById('tokenEndpoint').value.trim();
+
+  if (!clientId) { alert('Client ID is required'); return; }
+
+  clearAlerts();
+  addLog('FLOW', `Starting ${grant} flow`, 'info');
+
+  if (grant === 'client_credentials') {
+    await doClientCredentials();
+    return;
+  }
+
+  if (grant === 'password') {
+    await doROPC();
+    return;
+  }
+
+  if (!authEndpoint) { alert('Authorization Endpoint is required'); return; }
+
+  setStep(2, 'active');
+  const url = await buildAuthUrl();
+
+  // Save state to sessionStorage for after redirect
+  sessionStorage.setItem('oidc_state', document.getElementById('stateParam').value);
+  sessionStorage.setItem('oidc_nonce', document.getElementById('nonceParam').value);
+  if (state.codeVerifier) sessionStorage.setItem('oidc_code_verifier', state.codeVerifier);
+  sessionStorage.setItem('oidc_grant', grant);
+  saveConfigToSession();
+
+  document.getElementById('authRequestDisplay').textContent = url;
+  addLog('REDIRECT', 'Redirecting to authorization endpoint...', 'info');
+
+  window.location.href = url;
+}
+
+// ═══════════════════════════════════════════════════
+// CALLBACK HANDLERS
+// ═══════════════════════════════════════════════════
+async function handleAuthCode(params) {
+  restoreConfigFromSession();
+  const code = params.get('code');
+  const returnedState = params.get('state');
+  const savedState = sessionStorage.getItem('oidc_state');
+  const grant = sessionStorage.getItem('oidc_grant') || 'code';
+
+  setStep(1, 'done');
+  setStep(2, 'done');
+  setStep(3, 'active');
+
+  document.getElementById('callbackDetails').style.display = 'block';
+  const cbParams = {};
+  params.forEach((v, k) => cbParams[k] = v);
+  document.getElementById('callbackParamsDisplay').textContent = JSON.stringify(cbParams, null, 2);
+
+  addLog('CALLBACK', `Auth code received`, 'success');
+
+  if (returnedState !== savedState) {
+    setStep(3, 'error');
+    setAlert('flowAlert', `⚠ State mismatch! Expected: ${savedState}, Got: ${returnedState}`, 'error');
+    addLog('STATE', 'State mismatch — possible CSRF', 'error');
+    return;
+  }
+
+  setStep(3, 'done');
+  setStep(4, 'active');
+
+  // Clean URL
+  window.history.replaceState({}, document.title, window.location.pathname);
+
+  await exchangeCode(code, grant);
+}
+
+function handleAuthError(params) {
+  const error = params.get('error');
+  const desc = params.get('error_description');
+  setStep(2, 'error');
+  setAlert('flowAlert', `✗ Authorization error: ${error} — ${decodeURIComponent(desc || '')}`, 'error');
+  addLog('ERROR', `${error}: ${desc}`, 'error');
+  document.getElementById('flowBadge').textContent = 'ERROR';
+  window.history.replaceState({}, document.title, window.location.pathname);
+}
+
+function handleImplicitResponse(hashParams) {
+  restoreConfigFromSession();
+  const accessToken = hashParams.get('access_token');
+  const idToken = hashParams.get('id_token');
+  const tokenType = hashParams.get('token_type');
+  const expiresIn = hashParams.get('expires_in');
+
+  state.tokens = { access_token: accessToken, id_token: idToken, token_type: tokenType, expires_in: expiresIn };
+
+  setStep(1, 'done'); setStep(2, 'done'); setStep(3, 'done'); setStep(4, 'done');
+  setAlert('flowAlert', '✓ Implicit flow complete — tokens received (note: implicit flow is deprecated)', 'success');
+  addLog('IMPLICIT', 'Tokens received via hash fragment', 'success');
+
+  document.getElementById('flowBadge').textContent = 'COMPLETE';
+  document.getElementById('connDot').classList.add('active');
+  document.getElementById('connStatus').textContent = 'CONNECTED';
+
+  renderTokens(state.tokens);
+  window.history.replaceState({}, document.title, window.location.pathname);
+}
+
+// ═══════════════════════════════════════════════════
+// TOKEN EXCHANGE
+// ═══════════════════════════════════════════════════
+async function exchangeCode(code, grant) {
+  const tokenEndpoint = document.getElementById('tokenEndpoint').value.trim();
+  const clientId = document.getElementById('clientId').value.trim();
+  const clientSecret = document.getElementById('clientSecret').value.trim();
+  const redirectUri = document.getElementById('redirectUri').value.trim();
+  const codeVerifier = sessionStorage.getItem('oidc_code_verifier');
+
+  if (!tokenEndpoint) { setAlert('flowAlert', '✗ Token endpoint not set', 'error'); return; }
+
+  const body = new URLSearchParams();
+  body.set('grant_type', 'authorization_code');
+  body.set('code', code);
+  body.set('redirect_uri', redirectUri);
+  body.set('client_id', clientId);
+  if (clientSecret) body.set('client_secret', clientSecret);
+  if (codeVerifier) body.set('code_verifier', codeVerifier);
+
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  if (clientSecret && !codeVerifier) {
+    // Use Basic auth for confidential clients
+    headers['Authorization'] = 'Basic ' + btoa(`${clientId}:${clientSecret}`);
+    body.delete('client_id');
+    body.delete('client_secret');
+  }
+
+  // Show curl equivalent
+  const curlCmd = `curl -X POST '${tokenEndpoint}' \\
+  -H 'Content-Type: application/x-www-form-urlencoded' \\${clientSecret && !codeVerifier ? `\n  -H 'Authorization: Basic ${btoa(clientId+':'+clientSecret)}' \\` : ''}
+  -d '${body.toString()}'`;
+  document.getElementById('tokenRequestDisplay').textContent = curlCmd;
+
+  addLog('POST', tokenEndpoint, 'info');
+
+  try {
+    const res = await fetch(tokenEndpoint, { method: 'POST', headers, body });
+    const data = await res.json();
+
+    document.getElementById('rawTokenResponse').textContent = JSON.stringify(data, null, 2);
+
+    if (data.error) {
+      throw new Error(`${data.error}: ${data.error_description || ''}`);
+    }
+
+    state.tokens = data;
+    setStep(4, 'done');
+    setStep(5, 'active');
+
+    addLog('TOKEN', `Token exchange successful (${Object.keys(data).filter(k=>k.includes('token')).join(', ')})`, 'success');
+
+    renderTokens(data);
+    setStep(5, 'done');
+
+    setAlert('flowAlert', `✓ Authorization Code${codeVerifier ? ' + PKCE' : ''} flow complete!`, 'success');
+    document.getElementById('flowBadge').textContent = 'COMPLETE';
+    document.getElementById('connDot').classList.add('active');
+    document.getElementById('connStatus').textContent = 'CONNECTED';
+
+    if (document.getElementById('userinfoEndpoint').value) {
+      await callUserInfo();
+    }
+
+  } catch (e) {
+    setStep(4, 'error');
+    setAlert('flowAlert', `✗ Token exchange failed: ${e.message}`, 'error');
+    addLog('ERROR', e.message, 'error');
+  }
+}
+
+async function doClientCredentials() {
+  const tokenEndpoint = document.getElementById('tokenEndpoint').value.trim();
+  const clientId = document.getElementById('clientId').value.trim();
+  const clientSecret = document.getElementById('clientSecret').value.trim();
+  const scope = document.getElementById('scope').value.trim();
+
+  if (!tokenEndpoint || !clientId) { alert('Token endpoint and Client ID required'); return; }
+
+  const body = new URLSearchParams();
+  body.set('grant_type', 'client_credentials');
+  body.set('scope', scope);
+
+  const headers = {
+    'Content-Type': 'application/x-www-form-urlencoded',
+    'Authorization': 'Basic ' + btoa(`${clientId}:${clientSecret}`),
+  };
+
+  addLog('POST', `${tokenEndpoint} [client_credentials]`, 'info');
+  setStep(2, 'active'); setStep(3, 'active'); setStep(4, 'active');
+
+  try {
+    const res = await fetch(tokenEndpoint, { method: 'POST', headers, body });
+    const data = await res.json();
+    document.getElementById('rawTokenResponse').textContent = JSON.stringify(data, null, 2);
+    if (data.error) throw new Error(`${data.error}: ${data.error_description}`);
+    state.tokens = data;
+    setStep(2,'done'); setStep(3,'done'); setStep(4,'done'); setStep(5,'done');
+    renderTokens(data);
+    setAlert('flowAlert', '✓ Client Credentials grant successful', 'success');
+    document.getElementById('flowBadge').textContent = 'COMPLETE';
+    document.getElementById('connDot').classList.add('active');
+    document.getElementById('connStatus').textContent = 'CONNECTED';
+    addLog('TOKEN', 'Client credentials grant complete', 'success');
+  } catch(e) {
+    setAlert('flowAlert', `✗ ${e.message}`, 'error');
+    addLog('ERROR', e.message, 'error');
+  }
+}
+
+async function doROPC() {
+  const tokenEndpoint = document.getElementById('tokenEndpoint').value.trim();
+  const clientId = document.getElementById('clientId').value.trim();
+  const clientSecret = document.getElementById('clientSecret').value.trim();
+  const scope = document.getElementById('scope').value.trim();
+  const username = document.getElementById('ropcUsername').value.trim();
+  const password = document.getElementById('ropcPassword').value;
+
+  const body = new URLSearchParams();
+  body.set('grant_type', 'password');
+  body.set('username', username);
+  body.set('password', password);
+  body.set('scope', scope);
+  body.set('client_id', clientId);
+  if (clientSecret) body.set('client_secret', clientSecret);
+
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  addLog('POST', `${tokenEndpoint} [password]`, 'info');
+
+  try {
+    const res = await fetch(tokenEndpoint, { method: 'POST', headers, body });
+    const data = await res.json();
+    document.getElementById('rawTokenResponse').textContent = JSON.stringify(data, null, 2);
+    if (data.error) throw new Error(`${data.error}: ${data.error_description}`);
+    state.tokens = data;
+    renderTokens(data);
+    setAlert('flowAlert', '✓ ROPC grant successful', 'success');
+    document.getElementById('connDot').classList.add('active');
+    document.getElementById('connStatus').textContent = 'CONNECTED';
+    addLog('TOKEN', 'ROPC grant complete', 'success');
+  } catch(e) {
+    setAlert('flowAlert', `✗ ${e.message}`, 'error');
+    addLog('ERROR', e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// USERINFO / INTROSPECT / REFRESH / REVOKE
+// ═══════════════════════════════════════════════════
+async function callUserInfo() {
+  const endpoint = document.getElementById('userinfoEndpoint').value.trim();
+  const token = state.tokens.access_token;
+  if (!endpoint || !token) { alert('UserInfo endpoint and access token required'); return; }
+
+  addLog('GET', endpoint, 'info');
+  try {
+    const res = await fetch(endpoint, { headers: { 'Authorization': `Bearer ${token}` } });
+    const data = await res.json();
+    document.getElementById('rawUserInfoResponse').textContent = JSON.stringify(data, null, 2);
+    renderClaimsTable('userInfoTable', data);
+    document.getElementById('userInfoCard').style.display = 'block';
+    document.getElementById('noClaims').style.display = 'none';
+    addLog('USERINFO', `${Object.keys(data).length} claims received`, 'success');
+    setAlert('tokenAlert', '✓ UserInfo fetched successfully', 'success');
+  } catch(e) {
+    addLog('ERROR', e.message, 'error');
+  }
+}
+
+async function introspectToken() {
+  const endpoint = document.getElementById('introspectionEndpoint').value.trim();
+  const token = state.tokens.access_token;
+  const clientId = document.getElementById('clientId').value.trim();
+  const clientSecret = document.getElementById('clientSecret').value.trim();
+  if (!endpoint || !token) { alert('Introspection endpoint and access token required'); return; }
+
+  const body = new URLSearchParams({ token });
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  if (clientSecret) headers['Authorization'] = 'Basic ' + btoa(`${clientId}:${clientSecret}`);
+
+  addLog('POST', `${endpoint} [introspect]`, 'info');
+  try {
+    const res = await fetch(endpoint, { method: 'POST', headers, body });
+    const data = await res.json();
+    document.getElementById('rawUserInfoResponse').textContent = JSON.stringify(data, null, 2);
+    renderClaimsTable('userInfoTable', data);
+    document.getElementById('userInfoCard').style.display = 'block';
+    document.getElementById('noClaims').style.display = 'none';
+    addLog('INTROSPECT', `active: ${data.active}`, data.active ? 'success' : 'error');
+    setAlert('tokenAlert', `✓ Introspection complete — token active: ${data.active}`, data.active ? 'success' : 'warn');
+  } catch(e) {
+    addLog('ERROR', e.message, 'error');
+  }
+}
+
+async function refreshToken() {
+  const endpoint = document.getElementById('tokenEndpoint').value.trim();
+  const token = state.tokens.refresh_token;
+  const clientId = document.getElementById('clientId').value.trim();
+  const clientSecret = document.getElementById('clientSecret').value.trim();
+  if (!endpoint || !token) { alert('Token endpoint and refresh token required'); return; }
+
+  const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: token, client_id: clientId });
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  if (clientSecret) headers['Authorization'] = 'Basic ' + btoa(`${clientId}:${clientSecret}`);
+
+  addLog('POST', `${endpoint} [refresh]`, 'info');
+  try {
+    const res = await fetch(endpoint, { method: 'POST', headers, body });
+    const data = await res.json();
+    if (data.error) throw new Error(`${data.error}: ${data.error_description}`);
+    state.tokens = { ...state.tokens, ...data };
+    document.getElementById('rawTokenResponse').textContent = JSON.stringify(data, null, 2);
+    renderTokens(state.tokens);
+    setAlert('tokenAlert', '✓ Token refreshed successfully', 'success');
+    addLog('REFRESH', 'New tokens received', 'success');
+  } catch(e) {
+    setAlert('tokenAlert', `✗ Refresh failed: ${e.message}`, 'error');
+    addLog('ERROR', e.message, 'error');
+  }
+}
+
+async function revokeToken() {
+  const endpoint = document.getElementById('revocationEndpoint').value.trim();
+  const token = state.tokens.access_token || state.tokens.refresh_token;
+  const clientId = document.getElementById('clientId').value.trim();
+  const clientSecret = document.getElementById('clientSecret').value.trim();
+  if (!endpoint || !token) { alert('Revocation endpoint and a token required'); return; }
+
+  const body = new URLSearchParams({ token, client_id: clientId });
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  if (clientSecret) headers['Authorization'] = 'Basic ' + btoa(`${clientId}:${clientSecret}`);
+
+  addLog('POST', `${endpoint} [revoke]`, 'warn');
+  try {
+    const res = await fetch(endpoint, { method: 'POST', headers, body });
+    if (res.ok || res.status === 200) {
+      setAlert('tokenAlert', '✓ Token revoked', 'success');
+      addLog('REVOKE', 'Token revoked', 'success');
+    }
+  } catch(e) {
+    addLog('ERROR', e.message, 'error');
+  }
+}
+
+function endSession() {
+  const endpoint = document.getElementById('endSessionEndpoint').value.trim();
+  const idToken = state.tokens.id_token;
+  const redirectUri = document.getElementById('redirectUri').value.trim();
+  if (!endpoint) { alert('End Session endpoint required'); return; }
+
+  const params = new URLSearchParams();
+  if (idToken) params.set('id_token_hint', idToken);
+  params.set('post_logout_redirect_uri', redirectUri);
+
+  addLog('LOGOUT', 'Redirecting to end session endpoint', 'warn');
+  state.tokens = {};
+  document.getElementById('connDot').classList.remove('active');
+  document.getElementById('connStatus').textContent = 'LOGGED OUT';
+  window.location.href = `${endpoint}?${params}`;
+}
+
+// ═══════════════════════════════════════════════════
+// RENDER TOKENS
+// ═══════════════════════════════════════════════════
+function renderTokens(data) {
+  document.getElementById('noTokens').style.display = 'none';
+
+  if (data.access_token) {
+    document.getElementById('accessTokenCard').style.display = 'block';
+    document.getElementById('accessTokenRaw').textContent = data.access_token;
+    const decoded = decodeJwt(data.access_token);
+    if (decoded) {
+      document.getElementById('accessTokenDecoded').innerHTML = renderJwtDecoded(decoded);
+      renderClaimsTable('atClaimsTable', decoded.payload);
+      document.getElementById('atClaimsCard').style.display = 'block';
+      document.getElementById('noClaims').style.display = 'none';
+    }
+  }
+
+  if (data.id_token) {
+    document.getElementById('idTokenCard').style.display = 'block';
+    document.getElementById('idTokenRaw').textContent = data.id_token;
+    const decoded = decodeJwt(data.id_token);
+    if (decoded) {
+      document.getElementById('idTokenDecoded').innerHTML = renderJwtDecoded(decoded);
+      renderClaimsTable('idTokenClaimsTable', decoded.payload);
+      document.getElementById('idTokenClaimsCard').style.display = 'block';
+      document.getElementById('noClaims').style.display = 'none';
+    }
+  }
+
+  if (data.refresh_token) {
+    document.getElementById('refreshTokenCard').style.display = 'block';
+    document.getElementById('refreshTokenRaw').textContent = data.refresh_token;
+  }
+}
+
+function decodeJwt(token) {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const decode = str => JSON.parse(atob(str.replace(/-/g,'+').replace(/_/g,'/')));
+    return { header: decode(parts[0]), payload: decode(parts[1]), signature: parts[2] };
+  } catch { return null; }
+}
+
+function renderJwtDecoded(decoded) {
+  return `<div style="margin-bottom:8px">
+    <span style="font-size:10px;color:var(--muted);font-weight:700;letter-spacing:1px">HEADER</span>
+    <div class="code-block" style="max-height:80px">${syntaxHighlight(decoded.header)}</div>
+  </div>
+  <div>
+    <span style="font-size:10px;color:var(--muted);font-weight:700;letter-spacing:1px">PAYLOAD</span>
+    <div class="code-block" style="max-height:200px">${syntaxHighlight(decoded.payload)}</div>
+  </div>`;
+}
+
+function renderClaimsTable(tableId, obj) {
+  const table = document.getElementById(tableId);
+  table.innerHTML = `<tr><th>Claim</th><th>Value</th></tr>`;
+  const formatVal = (v) => {
+    if (typeof v === 'number' && v > 1000000000) {
+      const d = new Date(v * 1000);
+      return `${v} <span style="color:var(--muted)">(${d.toISOString()})</span>`;
+    }
+    if (typeof v === 'object') return `<code>${JSON.stringify(v)}</code>`;
+    return String(v);
+  };
+  Object.entries(obj).forEach(([k, v]) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="claim-key">${k}</td><td class="claim-val">${formatVal(v)}</td>`;
+    table.appendChild(tr);
+  });
+}
+
+function renderPKCETable(verifier, challenge) {
+  const table = document.getElementById('pkceTable');
+  table.innerHTML = `<tr><th>Field</th><th>Value</th></tr>
+    <tr><td class="claim-key">code_verifier</td><td class="claim-val" style="word-break:break-all">${verifier}</td></tr>
+    <tr><td class="claim-key">code_challenge</td><td class="claim-val" style="word-break:break-all">${challenge}</td></tr>
+    <tr><td class="claim-key">method</td><td class="claim-val">${document.getElementById('pkceMethod').value}</td></tr>`;
+}
+
+function syntaxHighlight(json) {
+  const str = JSON.stringify(json, null, 2);
+  return str.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, (match) => {
+    let cls = 'number';
+    if (/^"/.test(match)) { cls = /:$/.test(match) ? 'key' : 'string'; }
+    else if (/true|false/.test(match)) cls = 'bool';
+    return `<span class="${cls}">${match}</span>`;
+  });
+}
+
+// ═══════════════════════════════════════════════════
+// TOOLS
+// ═══════════════════════════════════════════════════
+function decodeJwtTool() {
+  const token = document.getElementById('jwtInput').value.trim();
+  const decoded = decodeJwt(token);
+  const el = document.getElementById('jwtDecoded');
+  el.style.display = 'block';
+  if (!decoded) { el.textContent = 'Invalid JWT format'; return; }
+  el.innerHTML = syntaxHighlight({ header: decoded.header, payload: decoded.payload });
+}
+
+function b64Encode() {
+  const input = document.getElementById('b64Input').value;
+  const encoded = btoa(unescape(encodeURIComponent(input))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
+  document.getElementById('b64Output').textContent = encoded;
+}
+
+function b64Decode() {
+  const input = document.getElementById('b64Input').value.trim().replace(/-/g,'+').replace(/_/g,'/');
+  try {
+    document.getElementById('b64Output').textContent = decodeURIComponent(escape(atob(input)));
+  } catch { document.getElementById('b64Output').textContent = 'Invalid base64'; }
+}
+
+function checkExpiry() {
+  const token = document.getElementById('expInput').value.trim();
+  const decoded = decodeJwt(token);
+  const el = document.getElementById('expOutput');
+  if (!decoded || !decoded.payload.exp) { el.textContent = 'No exp claim found'; return; }
+  const exp = decoded.payload.exp;
+  const now = Math.floor(Date.now() / 1000);
+  const diff = exp - now;
+  const expDate = new Date(exp * 1000);
+  if (diff > 0) {
+    el.textContent = `✓ Valid — expires in ${Math.floor(diff/60)}m ${diff%60}s\n  (${expDate.toISOString()})`;
+    el.style.color = 'var(--success)';
+  } else {
+    el.textContent = `✗ Expired ${Math.abs(Math.floor(diff/60))}m ${Math.abs(diff%60)}s ago\n  (${expDate.toISOString()})`;
+    el.style.color = 'var(--danger)';
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// STEP TRACKER
+// ═══════════════════════════════════════════════════
+function setStep(num, status) {
+  const el = document.getElementById('step' + num);
+  el.className = 'step-num ' + status;
+}
+
+// ═══════════════════════════════════════════════════
+// ALERTS & LOG
+// ═══════════════════════════════════════════════════
+function setAlert(containerId, msg, type) {
+  const icons = { success: '✓', error: '✗', info: 'ℹ', warn: '⚠' };
+  document.getElementById(containerId).innerHTML = `<div class="alert alert-${type}"><span>${icons[type]||'•'}</span><span>${msg}</span></div>`;
+}
+
+function clearAlerts() {
+  ['flowAlert','tokenAlert'].forEach(id => document.getElementById(id).innerHTML = '');
+}
+
+const logEntries = [];
+function addLog(method, message, type) {
+  logEntries.unshift({ time: new Date().toLocaleTimeString(), method, message, type });
+  document.getElementById('logEmpty').style.display = 'none';
+  const container = document.getElementById('logContainer');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  entry.innerHTML = `<span class="log-time">${new Date().toLocaleTimeString()}</span><span class="log-method log-${type}">${method}</span><span>${message}</span>`;
+  container.insertBefore(entry, container.firstChild);
+}
+
+function clearLog() {
+  const c = document.getElementById('logContainer');
+  c.innerHTML = '<div class="empty-state" id="logEmpty"><div class="icon">📜</div><p>No events yet.</p></div>';
+}
+
+// ═══════════════════════════════════════════════════
+// CONFIG SAVE / LOAD
+// ═══════════════════════════════════════════════════
+const CONFIG_FIELDS = ['issuer','authEndpoint','tokenEndpoint','userinfoEndpoint','endSessionEndpoint','introspectionEndpoint','revocationEndpoint','clientId','redirectUri','scope','grantType','pkceMethod','extraParams'];
+
+function saveConfig() {
+  const cfg = {};
+  CONFIG_FIELDS.forEach(id => cfg[id] = document.getElementById(id).value);
+  localStorage.setItem('oidc_config', JSON.stringify(cfg));
+  addLog('CONFIG', 'Configuration saved to localStorage', 'info');
+}
+
+function loadConfig() {
+  const saved = localStorage.getItem('oidc_config');
+  if (!saved) { alert('No saved config found'); return; }
+  const cfg = JSON.parse(saved);
+  CONFIG_FIELDS.forEach(id => { if (cfg[id]) document.getElementById(id).value = cfg[id]; });
+  updateFlowUI();
+  addLog('CONFIG', 'Configuration loaded from localStorage', 'info');
+}
+
+function loadConfigFromStorage() {
+  const saved = localStorage.getItem('oidc_config');
+  if (saved) {
+    const cfg = JSON.parse(saved);
+    CONFIG_FIELDS.forEach(id => { if (cfg[id]) document.getElementById(id).value = cfg[id]; });
+    updateFlowUI();
+  }
+}
+
+function saveConfigToSession() {
+  const cfg = {};
+  CONFIG_FIELDS.forEach(id => cfg[id] = document.getElementById(id).value);
+  sessionStorage.setItem('oidc_session_config', JSON.stringify(cfg));
+}
+
+function restoreConfigFromSession() {
+  const saved = sessionStorage.getItem('oidc_session_config');
+  if (saved) {
+    const cfg = JSON.parse(saved);
+    CONFIG_FIELDS.forEach(id => { if (cfg[id]) document.getElementById(id).value = cfg[id]; });
+    updateFlowUI();
+  }
+}
+
+function clearStorage() {
+  if (!confirm('Clear all saved config and tokens?')) return;
+  localStorage.removeItem('oidc_config');
+  sessionStorage.clear();
+  state.tokens = {};
+  addLog('CLEAR', 'All storage cleared', 'warn');
+}
+
+function clearAll() {
+  state = { codeVerifier: null, codeChallenge: null, stateParam: null, nonceParam: null, tokens: {}, discoveryDoc: null };
+  genRandom('stateParam');
+  genRandom('nonceParam');
+  clearAlerts();
+  clearLog();
+  ['accessTokenCard','idTokenCard','refreshTokenCard','userInfoCard','idTokenClaimsCard','atClaimsCard','callbackDetails'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+  ['noTokens','noClaims'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'block';
+  });
+  document.getElementById('rawTokenResponse').textContent = '— no token response yet —';
+  document.getElementById('rawUserInfoResponse').textContent = '— not fetched yet —';
+  document.getElementById('authRequestDisplay').textContent = '— not built yet —';
+  document.getElementById('flowBadge').textContent = 'IDLE';
+  document.getElementById('connDot').classList.remove('active');
+  document.getElementById('connStatus').textContent = 'NOT CONNECTED';
+  [1,2,3,4,5].forEach(n => setStep(n, ''));
+  sessionStorage.clear();
+  addLog('RESET', 'All state cleared', 'warn');
+}
+
+// ═══════════════════════════════════════════════════
+// UTILS
+// ═══════════════════════════════════════════════════
+function copyToClip(elementId) {
+  const text = document.getElementById(elementId).textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    addLog('COPY', `Copied ${elementId}`, 'info');
+  });
+}
+</script>
+</body>
+</html>
